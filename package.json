@@ -1,0 +1,24 @@
+{
+  "name": "realtime",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node uji/uji.mjs",
+    "ws-dasar": "node --watch 01-ws-dasar/server.js",
+    "chat": "node --watch 02-chat/server.js",
+    "notifikasi": "node --watch 03-notifikasi/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "socket.io-client": "^4.8.4",
+    "ws": "^8.23.1"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4"
+  }
+}

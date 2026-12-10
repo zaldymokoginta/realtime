@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin BAAK - Notifikasi Surat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Dashboard Admin BAAK</h1>
+        <p class="sub">Room: <code>admin</code> · Pembaruan tabel & log real-time</p>
+      </div>
+      <span id="conn" class="badge-conn">Terputus</span>
+    </header>
+
+    <div class="card">
+      <div class="toolbar">
+        <input id="catatan" type="text" placeholder="Catatan opsional saat mengubah status..." style="flex:1; min-width:220px;">
+        <button type="button" onclick="muatData()">Muat Ulang Data</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nomor Surat</th>
+            <th>Mahasiswa</th>
+            <th>Jenis / Perihal</th>
+            <th>Status</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="tabel-surat">
+          <tr><td colspan="6">Memuat data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Log Aktivitas Real-Time (<code>surat:status</code>)</h2>
+      <ul id="log-aktivitas" class="log-list"></ul>
+    </div>
+  </div>
+
+  <div id="toasts" class="toast-wrap"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const socket = io();
+
+    socket.on('connect', () => {
+      $('#conn').textContent = 'Terhubung (admin)';
+      $('#conn').classList.add('ok');
+      socket.emit('gabung', { peran: 'admin' }, (res) => {
+        console.log('gabung admin:', res);
+        tambahLog(`Bergabung ke room: ${(res?.rooms || []).join(', ')}`);
+      });
+    });
+
+    socket.on('disconnect', () => {
+      $('#conn').textContent = 'Terputus';
+      $('#conn').classList.remove('ok');
+    });
+
+    // Terima broadcast saat admin lain mengubah status atau saat webhook masuk
+    socket.on('surat:status', (e) => {
+      toast(`Surat ${e.nomor || '#' + e.id}: ${e.status_label || e.status}`, `NIM ${e.nim} · sumber: ${e.sumber}`);
+      tambahLog(
+        `[${new Date(e.waktu || Date.now()).toLocaleTimeString('id-ID')}] ` +
+        `Surat ${e.nomor || e.id} (${e.nama || '-'} / ${e.nim}) -> ${e.status_label || e.status} ` +
+        `(sumber: ${e.sumber}${e.catatan ? ', catatan: ' + e.catatan : ''})`
+      );
+      muatData();
+    });
+
+    async function muatData() {
+      try {
+        const res = await fetch('/api/v1/surat');
+        const json = await res.json();
+        const daftar = Array.isArray(json) ? json : (json.data || []);
+        renderTabel(daftar);
+      } catch (err) {
+        $('#tabel-surat').innerHTML = `<tr><td colspan="6">Gagal memuat /api/v1/surat: ${err.message}</td></tr>`;
+      }
+    }
+
+    function renderTabel(daftar) {
+      const tbody = $('#tabel-surat');
+      tbody.replaceChildren();
+
+      if (!daftar.length) {
+        tbody.innerHTML = '<tr><td colspan="6">Tidak ada data surat.</td></tr>';
+        return;
+      }
+
+      daftar.forEach((s) => {
+        const tr = document.createElement('tr');
+        const statusKode = String(s.status || '').toLowerCase();
+        const statusLabel = s.status_label || s.status;
+
+        tr.innerHTML = `
+          <td>${s.id}</td>
+          <td><strong>${escapeHtml(s.nomor || '-')}</strong></td>
+          <td>${escapeHtml(s.nama || '-')} <br><small style="color:#94a3b8">${escapeHtml(String(s.nim || '-'))}</small></td>
+          <td>${escapeHtml(s.jenis || s.perihal || s.judul || '-')}</td>
+          <td><span class="pill ${escapeHtml(statusKode)}">${escapeHtml(statusLabel)}</span></td>
+          <td class="aksi-grup">
+            <button type="button" class="proses" onclick="ubahStatus(${s.id}, 'diproses')">Proses</button>
+            <button type="button" class="selesai" onclick="ubahStatus(${s.id}, 'selesai')">Selesaikan</button>
+            <button type="button" class="tolak" onclick="ubahStatus(${s.id}, 'ditolak')">Tolak</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function ubahStatus(id, status) {
+      const catatan = $('#catatan').value.trim();
+      try {
+        const res = await fetch(`/api/v1/surat/${id}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status, catatan })
+        });
+        const body = await res.json();
+        if (!res.ok) {
+          toast('Gagal mengubah status', body.message || `HTTP ${res.status}`);
+          return;
+        }
+        $('#catatan').value = '';
+      } catch (err) {
+        toast('Error jaringan', err.message);
+      }
+    }
+
+    function tambahLog(teks) {
+      const li = document.createElement('li');
+      li.textContent = teks;
+      $('#log-aktivitas').prepend(li);
+    }
+
+    function toast(judul, pesan) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.innerHTML = `<strong>${escapeHtml(judul)}</strong><span>${escapeHtml(pesan || '')}</span>`;
+      $('#toasts').appendChild(el);
+      setTimeout(() => el.remove(), 5000);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    muatData();
+  </script>
+</body>
+</html>

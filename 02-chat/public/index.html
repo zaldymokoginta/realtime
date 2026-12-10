@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>02 Chat Socket.IO</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .kotak-masuk {
+      width: 100%;
+      max-width: 380px;
+      background: #1e293b;
+      padding: 24px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+    }
+    .kotak-masuk h1 {
+      margin: 0 0 16px;
+      font-size: 20px;
+      color: #38bdf8;
+    }
+    .kotak-masuk input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      margin-bottom: 12px;
+    }
+    button {
+      padding: 9px 14px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #334155;
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: #475569; }
+    button.aktif {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+    .error {
+      margin-top: 10px;
+      color: #fca5a5;
+      font-size: 13px;
+    }
+    .app-chat {
+      width: 100%;
+      max-width: 900px;
+      height: 82vh;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      display: grid;
+      grid-template-columns: 200px 1fr 180px;
+      overflow: hidden;
+    }
+    .panel {
+      padding: 14px;
+      border-right: 1px solid #334155;
+      overflow-y: auto;
+    }
+    .panel:last-child {
+      border-right: none;
+      border-left: 1px solid #334155;
+    }
+    .panel h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+    #rooms {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #online {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      font-size: 14px;
+    }
+    #online li {
+      padding: 4px 0;
+      color: #cbd5e1;
+    }
+    .utama {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+    }
+    .header-room {
+      padding: 12px 16px;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    #judulRoom {
+      margin: 0;
+      font-size: 17px;
+      color: #38bdf8;
+    }
+    #koneksi {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: #7f1d1d;
+      color: #fecaca;
+    }
+    #koneksi.ok {
+      background: #064e3b;
+      color: #a7f3d0;
+    }
+    #pesan {
+      list-style: none;
+      margin: 0;
+      padding: 16px;
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #pesan li {
+      max-width: 75%;
+      background: #0f172a;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+    }
+    #pesan li.saya {
+      align-self: flex-end;
+      background: #0c4a6e;
+      border-color: #0284c7;
+    }
+    #pesan li small {
+      display: block;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 3px;
+    }
+    #pesan li p {
+      margin: 0;
+      word-break: break-word;
+    }
+    #pesan li.sistem {
+      align-self: center;
+      max-width: 100%;
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-size: 12px;
+      font-style: italic;
+      padding: 2px 6px;
+    }
+    #pesan li.sistem.error {
+      color: #fca5a5;
+      font-style: normal;
+    }
+    #mengetik {
+      min-height: 20px;
+      padding: 0 16px 4px;
+      font-size: 12px;
+      color: #38bdf8;
+      font-style: italic;
+    }
+    #kirim {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 1px solid #334155;
+    }
+    #teks {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <form id="masuk" class="kotak-masuk">
+    <h1>Masuk Chat</h1>
+    <input id="nama" type="text" placeholder="Masukkan nama Anda..." required autocomplete="off">
+    <button type="submit" style="width: 100%;">Gabung</button>
+    <p id="errorMasuk" class="error" hidden></p>
+  </form>
+
+  <div id="chat" class="app-chat" hidden>
+    <aside class="panel">
+      <h3>Rooms</h3>
+      <div id="rooms"></div>
+    </aside>
+
+    <section class="utama">
+      <header class="header-room">
+        <h2 id="judulRoom">#room</h2>
+        <span id="koneksi">terputus</span>
+      </header>
+
+      <ul id="pesan"></ul>
+      <div id="mengetik"></div>
+
+      <form id="kirim">
+        <input id="teks" type="text" placeholder="Tulis pesan..." autocomplete="off">
+        <button type="submit">Kirim</button>
+      </form>
+    </section>
+
+    <aside class="panel">
+      <h3>Online</h3>
+      <ul id="online"></ul>
+    </aside>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

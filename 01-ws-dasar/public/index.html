@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebSocket Dasar - Kuliah</title>
+    <style>
+      body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        background-color: #0f172a;
+        color: #e2e8f0;
+        margin: 0;
+        padding: 20px;
+        display: flex;
+        justify-content: center;
+      }
+      .container {
+        width: 100%;
+        max-width: 650px;
+        background-color: #1e293b;
+        padding: 25px;
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+      }
+      h1 {
+        font-size: 24px;
+        margin-top: 0;
+        color: #38bdf8;
+        border-bottom: 2px solid #334155;
+        padding-bottom: 10px;
+      }
+      .status-container {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background-color: #0f172a;
+        padding: 10px 15px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 14px;
+      }
+      .status-badge {
+        background-color: #10b981;
+        color: #ffffff;
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-weight: bold;
+      }
+      .form-group {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      input[type="text"] {
+        flex: 1;
+        padding: 10px;
+        border-radius: 6px;
+        border: 1px solid #475569;
+        background-color: #0f172a;
+        color: white;
+        font-size: 14px;
+      }
+      input[type="text"]:focus {
+        outline: 2px solid #38bdf8;
+      }
+      button {
+        padding: 10px 16px;
+        border: none;
+        border-radius: 6px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      .btn-primary {
+        background-color: #38bdf8;
+        color: #0f172a;
+      }
+      .btn-primary:hover {
+        background-color: #0ea5e9;
+      }
+      .btn-danger {
+        background-color: #f43f5e;
+        color: white;
+      }
+      .btn-danger:hover {
+        background-color: #e11d48;
+      }
+      .log-panel {
+        background-color: #050b14;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        height: 300px;
+        overflow-y: auto;
+        padding: 15px;
+        font-family: "Courier New", Courier, monospace;
+        font-size: 13px;
+        color: #a7f3d0;
+      }
+      .log-entry {
+        margin-bottom: 6px;
+        line-height: 1.4;
+        word-break: break-all;
+      }
+      .system-info {
+        color: #94a3b8;
+        font-style: italic;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>WebSocket Client (01-ws-dasar)</h1>
+
+      <div class="status-container">
+        <span>Pengguna Online: <strong id="online">0</strong></span>
+        <div>
+          Status:
+          <span
+            id="conn-status"
+            class="status-badge"
+            style="background-color: #64748b"
+            >Mencoba menghubungkan...</span
+          >
+        </div>
+      </div>
+
+      <!-- Input Kirim Chat Normal (JSON) -->
+      <form id="chat-form" class="form-group" onsubmit="kirimChat(event)">
+        <input
+          type="text"
+          id="chat-input"
+          placeholder="Ketik pesan chat di sini..."
+          required
+        />
+        <button type="submit" class="btn-primary">Kirim Chat</button>
+      </form>
+
+      <!-- Tombol Khusus Pengujian Non-JSON (Berdasarkan instruksi langkah ke-4) -->
+      <div style="margin-bottom: 20px">
+        <button
+          onclick="kirimTeksBukanJSON()"
+          class="btn-danger"
+          style="width: 100%"
+        >
+          Kirim teks bukan JSON (Uji error)
+        </button>
+      </div>
+
+      <h3>Aktivitas / Pesan:</h3>
+      <div id="log" class="log-panel"></div>
+    </div>
+
+    <script>
+      // Penolong selektor ala jQuery seperti yang digunakan pada script dosen: $('#id')
+      const $ = (selector) => document.querySelector(selector);
+
+      // Fungsi penolong untuk mencetak aktivitas ke panel log layar
+      function tulis(pesan) {
+        const logPanel = $("#log");
+        const entry = document.createElement("div");
+        entry.className = "log-entry";
+
+        // Bedakan warna log sistem/koneksi agar mudah dibaca
+        if (
+          pesan.includes("terbuka") ||
+          pesan.includes("tertutup") ||
+          pesan.includes("error")
+        ) {
+          entry.classList.add("system-info");
+        }
+
+        entry.textContent = `[${new Date().toLocaleTimeString()}] ${pesan}`;
+        logPanel.appendChild(entry);
+        logPanel.scrollTop = logPanel.scrollHeight; // Auto-scroll ke bawah
+      }
+
+      // 1. Membuka koneksi. ws:// untuk http, wss:// untuk https
+      const protokol = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${protokol}://${location.host}`);
+
+      // 2. Empat event WebSocket
+      socket.addEventListener("open", () => {
+        tulis("koneksi terbuka (HTTP 101 Switching Protocols)");
+
+        // Ubah badge status menjadi aktif
+        const statusBadge = $("#conn-status");
+        statusBadge.textContent = "Terhubung";
+        statusBadge.style.backgroundColor = "#10b981";
+
+        // 3. Mengirim: harus string, jadi objek diubah ke JSON
+        socket.send(JSON.stringify({ type: "chat", text: "halo" }));
+      });
+
+      socket.addEventListener("message", (event) => {
+        const pesan = JSON.parse(event.data);
+        if (pesan.type === "online") $("#online").textContent = pesan.online;
+        tulis("← " + event.data);
+      });
+
+      socket.addEventListener("close", (event) => {
+        tulis(`koneksi tertutup (kode ${event.code})`);
+
+        const statusBadge = $("#conn-status");
+        statusBadge.textContent = "Terputus";
+        statusBadge.style.backgroundColor = "#f43f5e";
+      });
+
+      socket.addEventListener("error", () => {
+        tulis("terjadi error pada koneksi");
+      });
+
+      // Fungsi handler untuk Form Chat Input (mengirim object chat yang benar)
+      function kirimChat(event) {
+        event.preventDefault();
+        const input = $("#chat-input");
+        const pesanTeks = input.value.trim();
+
+        if (pesanTeks && socket.readyState === WebSocket.OPEN) {
+          const payload = {
+            type: "chat",
+            text: pesanTeks,
+          };
+          socket.send(JSON.stringify(payload));
+          input.value = ""; // Kosongkan input setelah dikirim
+        }
+      }
+
+      // Fungsi Pengujian: Sengaja mengirim string biasa/bukan format JSON yang valid
+      // untuk memicu response error sesuai arahan instruksi "Kirim teks bukan JSON"
+      function kirimTeksBukanJSON() {
+        if (socket.readyState === WebSocket.OPEN) {
+          tulis(
+            '→ Mengirim teks mentah non-JSON: "Ini teks biasa, bukan objek JSON"',
+          );
+          socket.send("Ini teks biasa, bukan objek JSON");
+        } else {
+          alert("Koneksi WebSocket belum aktif.");
+        }
+      }
+    </script>
+  </body>
+</html>

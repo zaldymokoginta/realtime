@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Mahasiswa - Status Surat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Status Surat Mahasiswa</h1>
+        <p class="sub">NIM aktif: <strong id="label-nim">-</strong> · Room: <code id="label-room">-</code></p>
+      </div>
+      <span id="conn" class="badge-conn">Terputus</span>
+    </header>
+
+    <div class="card">
+      <form class="toolbar" onsubmit="gantiNim(event)">
+        <label for="input-nim" style="font-size:13px;">NIM:</label>
+        <input id="input-nim" type="text" placeholder="Contoh: 2201002" pattern="\d{5,15}" required>
+        <button type="submit">Buka NIM</button>
+      </form>
+
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nomor Surat</th>
+            <th>Nama</th>
+            <th>Jenis / Perihal</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tabel-surat">
+          <tr><td colspan="5">Memuat data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Riwayat Notifikasi Masuk</h2>
+      <ul id="log-notif" class="log-list"></ul>
+    </div>
+  </div>
+
+  <div id="toasts" class="toast-wrap"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const params = new URLSearchParams(location.search);
+    const nim = (params.get('nim') || '2201002').trim();
+
+    $('#input-nim').value = nim;
+    $('#label-nim').textContent = nim;
+    $('#label-room').textContent = `mhs:${nim}`;
+
+    const socket = io();
+
+    socket.on('connect', () => {
+      socket.emit('gabung', { peran: 'mahasiswa', nim }, (res) => {
+        console.log('gabung:', res);
+        if (res?.ok) {
+          $('#conn').textContent = `Terhubung (mhs:${nim})`;
+          $('#conn').classList.add('ok');
+        } else {
+          $('#conn').textContent = res?.message || 'Gagal gabung';
+          $('#conn').classList.remove('ok');
+        }
+      });
+    });
+
+    socket.on('disconnect', () => {
+      $('#conn').textContent = 'Terputus';
+      $('#conn').classList.remove('ok');
+    });
+
+    // Event ini HANYA diterima pemilik surat (room mhs:<nim>)
+    socket.on('surat:status', (e) => {
+      toast(`Surat ${e.nomor}: ${e.status_label}`, e.catatan);
+      const li = document.createElement('li');
+      li.textContent =
+        `[${new Date(e.waktu || Date.now()).toLocaleTimeString('id-ID')}] ` +
+        `Surat ${e.nomor} -> ${e.status_label}` +
+        `${e.catatan ? ' | Catatan: ' + e.catatan : ''} (sumber: ${e.sumber})`;
+      $('#log-notif').prepend(li);
+      muat(nim); // ambil ulang data lewat REST
+    });
+
+    async function muat(nimTarget) {
+      try {
+        const res = await fetch(`/api/v1/surat?nim=${encodeURIComponent(nimTarget)}`);
+        const json = await res.json();
+        const semua = Array.isArray(json) ? json : (json.data || []);
+        // Filter di client jika endpoint GET /api/v1/surat mengembalikan semua surat
+        const milikSaya = semua.filter((s) => String(s.nim) === String(nimTarget));
+        renderTabel(milikSaya);
+      } catch (err) {
+        $('#tabel-surat').innerHTML = `<tr><td colspan="5">Gagal memuat data: ${err.message}</td></tr>`;
+      }
+    }
+
+    function renderTabel(daftar) {
+      const tbody = $('#tabel-surat');
+      tbody.replaceChildren();
+
+      if (!daftar.length) {
+        tbody.innerHTML = `<tr><td colspan="5">Tidak ada surat untuk NIM ${escapeHtml(nim)}.</td></tr>`;
+        return;
+      }
+
+      daftar.forEach((s) => {
+        const tr = document.createElement('tr');
+        const statusKode = String(s.status || '').toLowerCase();
+        const statusLabel = s.status_label || s.status;
+
+        tr.innerHTML = `
+          <td>${s.id}</td>
+          <td><strong>${escapeHtml(s.nomor || '-')}</strong></td>
+          <td>${escapeHtml(s.nama || '-')}</td>
+          <td>${escapeHtml(s.jenis || s.perihal || s.judul || '-')}</td>
+          <td><span class="pill ${escapeHtml(statusKode)}">${escapeHtml(statusLabel)}</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function gantiNim(e) {
+      e.preventDefault();
+      const baru = $('#input-nim').value.trim();
+      if (baru) location.search = `?nim=${encodeURIComponent(baru)}`;
+    }
+
+    function toast(judul, pesan) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.innerHTML = `<strong>${escapeHtml(judul)}</strong><span>${escapeHtml(pesan || 'Status surat diperbarui.')}</span>`;
+      $('#toasts').appendChild(el);
+      setTimeout(() => el.remove(), 6000);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    muat(nim);
+  </script>
+</body>
+</html>
